@@ -57,6 +57,36 @@ scalar.db.multi_storage.storages.ordering.cross_partition_scan.enabled=true
 scalar.db.multi_storage.storages.ordering.cross_partition_scan.filtering.enabled=true
 scalar.db.multi_storage.storages.ordering.cross_partition_scan.ordering.enabled=true
 
+# Connection pools, made small for this sample so that everything that connects to the database
+# fits within the Oracle database's connection limit (PROCESSES and SESSIONS), even with the three
+# databases on one server.
+# At most, per database server: the Cluster 54 (3 storages x 18) + ScalarDB Native JDBC 30 (the
+# application's three DataSources, maximum-pool-size 10 each in application.properties) + about 3
+# (SNJ's catalog, one connection per database) = 87. The application's PostgreSQL Frontend DataSource
+# connects to the Cluster, not to the database.
+# ScalarDB's defaults, per storage: connection_pool min_idle 20 / max_total 200,
+# table_metadata.connection_pool 5 / 25, admin.connection_pool 5 / 25 (at most 250 per storage, so 750
+# for the three). With larger pools, larger DataSource pools or more Cluster nodes, raise the
+# database's connection limit to match.
+scalar.db.multi_storage.storages.customer.jdbc.connection_pool.min_idle=4
+scalar.db.multi_storage.storages.customer.jdbc.connection_pool.max_total=12
+scalar.db.multi_storage.storages.customer.jdbc.table_metadata.connection_pool.min_idle=1
+scalar.db.multi_storage.storages.customer.jdbc.table_metadata.connection_pool.max_total=3
+scalar.db.multi_storage.storages.customer.jdbc.admin.connection_pool.min_idle=1
+scalar.db.multi_storage.storages.customer.jdbc.admin.connection_pool.max_total=3
+scalar.db.multi_storage.storages.inventory.jdbc.connection_pool.min_idle=4
+scalar.db.multi_storage.storages.inventory.jdbc.connection_pool.max_total=12
+scalar.db.multi_storage.storages.inventory.jdbc.table_metadata.connection_pool.min_idle=1
+scalar.db.multi_storage.storages.inventory.jdbc.table_metadata.connection_pool.max_total=3
+scalar.db.multi_storage.storages.inventory.jdbc.admin.connection_pool.min_idle=1
+scalar.db.multi_storage.storages.inventory.jdbc.admin.connection_pool.max_total=3
+scalar.db.multi_storage.storages.ordering.jdbc.connection_pool.min_idle=4
+scalar.db.multi_storage.storages.ordering.jdbc.connection_pool.max_total=12
+scalar.db.multi_storage.storages.ordering.jdbc.table_metadata.connection_pool.min_idle=1
+scalar.db.multi_storage.storages.ordering.jdbc.table_metadata.connection_pool.max_total=3
+scalar.db.multi_storage.storages.ordering.jdbc.admin.connection_pool.min_idle=1
+scalar.db.multi_storage.storages.ordering.jdbc.admin.connection_pool.max_total=3
+
 scalar.db.multi_storage.namespace_mapping=customer:customer,inventory:inventory,ordering:ordering,coordinator:ordering
 scalar.db.multi_storage.default_storage=ordering
 
