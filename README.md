@@ -76,6 +76,13 @@ flowchart LR
 - **ScalarDB Cluster** 3.20 with the PostgreSQL Frontend on (`scalar.db.postgres.enabled=true`) and
   its license. Setting up the Cluster is not part of this sample. You add the three databases to it in
   step 3.
+- Enough connections on the database server. Both the Cluster and the application (ScalarDB Native
+  JDBC) connect to the databases directly. The Cluster settings of step 3 make the Cluster's connection
+  pools small, so that with the application everything fits within PostgreSQL's default
+  `max_connections` (100), even with the three databases on one server: at most 87 connections. With
+  ScalarDB's default pools, the Cluster alone opens 30 connections per database at start and can use up
+  to 250 per database. If you make the pools larger or run more Cluster nodes, raise `max_connections`
+  to match.
 
 To try everything on one machine with docker, see [Try it on one machine](#try-it-on-one-machine).
 
@@ -91,8 +98,36 @@ CREATE DATABASE db_ordering  OWNER <user> LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE t
 
 ## 2. Make the tables and set them up
 
+Copy the settings file:
+
 ```sh
-cp setup/db.env.example setup/db.env && chmod 600 setup/db.env   # then fill in hosts, ports, user, password
+cp setup/db.env.example setup/db.env && chmod 600 setup/db.env
+```
+
+Open `setup/db.env` in an editor and replace every `<...>` with your values. Leave none of them in
+the file: the shell reads `<host>` as a redirection, and `setup-db.sh` then stops with
+`syntax error near unexpected token 'newline'`.
+
+```sh
+vi setup/db.env
+```
+
+For example, with the three databases on one server (the host, user and password are examples):
+
+```sh
+export CUSTOMER_DB_HOST=db.example.com
+export CUSTOMER_DB_PORT=5432
+export INVENTORY_DB_HOST=db.example.com
+export INVENTORY_DB_PORT=5432
+export ORDERING_DB_HOST=db.example.com
+export ORDERING_DB_PORT=5432
+export DB_USER=app_owner
+export DB_PASSWORD='change-me'
+```
+
+Then make the tables and set them up:
+
+```sh
 setup/setup-db.sh
 ```
 
@@ -122,8 +157,11 @@ properties:
 - **storages:** the three databases, as storages of ScalarDB's multi-storage.
 - **namespaces:** each namespace mapped to its database.
 
-The Cluster also needs three more settings for this sample (C to E below). All the lines are in
-[`cluster/multi-storage.properties.example`](cluster/multi-storage.properties.example).
+The Cluster also needs three more settings for this sample (C to E below), and the example makes the
+Cluster's connection pools small (see "What you need"). All the lines are in
+[`cluster/multi-storage.properties.example`](cluster/multi-storage.properties.example). Copy them into
+the Cluster's settings (E below), and replace every `<...>` with your values: the database hosts as the
+Cluster node reaches them, and the user.
 
 ### A. Storages
 
@@ -225,9 +263,44 @@ Cluster has no authentication.
 
 ## 4. Run the sample
 
+Copy the settings file:
+
 ```sh
 cp src/main/resources/application-local.properties.example src/main/resources/application-local.properties
-chmod 600 src/main/resources/application-local.properties   # then fill in the four URLs, users and passwords
+chmod 600 src/main/resources/application-local.properties
+```
+
+Open it in an editor and replace every `<...>`: the three ScalarDB Native JDBC URLs, users and
+passwords (those of step 2), and the PostgreSQL Frontend's URL, user and password (those of the
+Cluster).
+
+```sh
+vi src/main/resources/application-local.properties
+```
+
+For example (the hosts, user and password are examples; the Cluster has no authentication):
+
+```properties
+app.datasource.customer.jdbc-url=jdbc:scalardb-native:postgresql://db.example.com:5432/db_customer
+app.datasource.customer.username=app_owner
+app.datasource.customer.password=change-me
+
+app.datasource.inventory.jdbc-url=jdbc:scalardb-native:postgresql://db.example.com:5432/db_inventory
+app.datasource.inventory.username=app_owner
+app.datasource.inventory.password=change-me
+
+app.datasource.ordering.jdbc-url=jdbc:scalardb-native:postgresql://db.example.com:5432/db_ordering
+app.datasource.ordering.username=app_owner
+app.datasource.ordering.password=change-me
+
+app.datasource.pgfe.jdbc-url=jdbc:postgresql://cluster.example.com:5439/ordering
+app.datasource.pgfe.username=app
+app.datasource.pgfe.password=app
+```
+
+Then start the sample:
+
+```sh
 ./gradlew bootRun
 ```
 
@@ -292,6 +365,57 @@ local/local.sh down               # removes the containers
 (mode 600, not in git). It passes the license to the container as environment variables and does not
 write it to any file.
 
+## On Oracle
+
+The same sample runs on one Oracle database (19c or later), where the three namespaces are three
+schemas. The application's SQL quotes every name (`"customer"."customers"`), so the same statements work
+through ScalarDB Native JDBC on Oracle and through the PostgreSQL Frontend.
+
+1. A DBA-level user (on Amazon RDS for Oracle, the master user) and `sqlplus` (Oracle Instant Client).
+2. Copy the settings file, open it in an editor and replace every `<...>`:
+
+   ```sh
+   cp setup/oracle/db-oracle.env.example setup/oracle/db-oracle.env && chmod 600 setup/oracle/db-oracle.env
+   vi setup/oracle/db-oracle.env
+   ```
+
+   For example, with the Oracle Database Free container (the host and password are examples):
+
+   ```sh
+   export ORA_HOST=db.example.com
+   export ORA_PORT=1521
+   export ORA_SERVICE=FREEPDB1
+   export ORA_USER=system
+   export ORA_PASSWORD='change-me'
+   export SQLPLUS=sqlplus
+   ```
+
+   Then run:
+
+   ```sh
+   setup/oracle/setup-db-oracle.sh
+   ```
+
+   It creates the schemas and tables with quoted lower-case names (`schema/oracle/tables.sql`), puts in
+   the sample data, imports the tables into ScalarDB and runs SNJ's setup, as `setup/setup-db.sh` does.
+   It ends with `setup-db-oracle OK`.
+3. Add the database to ScalarDB Cluster with `cluster/multi-storage-oracle.properties.example`: three
+   storages with the same contact point, and `jdbc.isolation_level=SERIALIZABLE` (Oracle refuses
+   REPEATABLE READ). Restart the Cluster.
+4. Open `application-local.properties` (step 4 above) in an editor. The three ScalarDB Native JDBC
+   URLs are the same Oracle URL, and their users and passwords are the user of step 2 (with the
+   PostgreSQL ones left, the sample stops at start-up with `ORA-01017: invalid username/password`).
+   The PostgreSQL Frontend's lines do not change: the Cluster reaches Oracle. For example:
+
+   ```properties
+   app.datasource.customer.jdbc-url=jdbc:scalardb-native:oracle:thin:@//db.example.com:1521/FREEPDB1
+   app.datasource.customer.username=system
+   app.datasource.customer.password=change-me
+   # the same three lines for inventory and ordering
+   ```
+
+   Then start the sample and try it as in step 4 above.
+
 ## Notes
 
 - When the same row is updated from both sides at once, the PGFE transactions are usually the ones
@@ -308,4 +432,5 @@ write it to any file.
 
   See SNJ's documentation, "Adding a table to ScalarDB while applications run".
 - Tested with ScalarDB Cluster 3.20.1 (standalone, in docker), ScalarDB Native JDBC 3.20.0, the
-  Schema Loader 3.20.0 and PostgreSQL 16.
+  Schema Loader 3.20.0 and PostgreSQL 16. The Oracle setup and ScalarDB Native JDBC on Oracle were tested
+  with Oracle Database Free 23 (in docker).

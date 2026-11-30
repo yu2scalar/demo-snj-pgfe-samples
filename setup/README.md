@@ -34,6 +34,7 @@ would bypass both, so use it only to read.
 
 ```sh
 cp setup/db.env.example setup/db.env && chmod 600 setup/db.env
+vi setup/db.env      # replace every <...>; README.md step 2 has an example
 ```
 
 | Variable | Meaning |
