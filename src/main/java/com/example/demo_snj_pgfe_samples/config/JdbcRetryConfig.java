@@ -1,5 +1,6 @@
 package com.example.demo_snj_pgfe_samples.config;
 
+import com.example.demo_snj_pgfe_samples.exception.CustomException;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -19,6 +20,11 @@ import org.springframework.dao.TransientDataAccessException;
  * (TransactionRunner). Everything else is not retried: business rejections and not-found
  * (CustomException), a duplicate key, other SQL errors, and a commit whose outcome is unknown
  * (TransactionRunner turns it into 9200).
+ *
+ * The policy looks at the causes of an exception too. A CustomException is excluded whatever its
+ * cause: the PostgreSQL Frontend reports an unknown commit outcome as 40003, which Spring translates
+ * into a TransientDataAccessException; TransactionRunner wraps it in a CustomException (9200), and
+ * without the exclusion the policy would find the transient cause and run the transaction again.
  */
 @Configuration
 public class JdbcRetryConfig {
@@ -31,6 +37,7 @@ public class JdbcRetryConfig {
         // retry.max-attempts is the TOTAL attempt count; maxRetries counts the re-attempts
         RetryPolicy retryPolicy = RetryPolicy.builder()
                 .includes(TransientDataAccessException.class)
+                .excludes(CustomException.class)
                 .maxRetries(retryProperties.getMaxAttempts() - 1)
                 .delay(Duration.ofMillis(retryProperties.getInitialDelayMs()))
                 .multiplier(retryProperties.getMultiplier())

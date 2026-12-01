@@ -89,6 +89,8 @@ public class TransactionRunner {
         return result;
     }
 
+    // Not retried: the retry policy excludes CustomException, even when its cause is a transient
+    // exception (40003 is translated into one) - see JdbcRetryConfig
     private CustomException unknown(Exception e) {
         log.error("[{}] {}", name, e.getMessage(), e);
         log.warn("[{}] Commit outcome unknown - the transaction may have been committed. Verify it before retrying.", name);
