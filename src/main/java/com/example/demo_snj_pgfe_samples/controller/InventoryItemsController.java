@@ -6,7 +6,6 @@ import com.example.demo_snj_pgfe_samples.dto.ApiResponse;
 import com.example.demo_snj_pgfe_samples.dto.ResponseStatusDto;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.beans.factory.annotation.Autowired;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
@@ -14,8 +13,11 @@ import java.util.List;
 @RequestMapping(value = "/inventory-items")
 @RestController
 public class InventoryItemsController {
-    @Autowired
-    private InventoryItemsService itemsService;
+    private final InventoryItemsService itemsService;
+
+    public InventoryItemsController(InventoryItemsService itemsService) {
+        this.itemsService = itemsService;
+    }
 
     @PostMapping
     public ResponseEntity<ApiResponse<Void>> insertInventoryItems(@RequestBody InventoryItemsDto itemsDto) {

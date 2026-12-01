@@ -6,7 +6,6 @@ import com.example.demo_snj_pgfe_samples.dto.ApiResponse;
 import com.example.demo_snj_pgfe_samples.dto.ResponseStatusDto;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.beans.factory.annotation.Autowired;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
@@ -14,8 +13,11 @@ import java.util.List;
 @RequestMapping(value = "/customer-customers")
 @RestController
 public class CustomerCustomersController {
-    @Autowired
-    private CustomerCustomersService customersService;
+    private final CustomerCustomersService customersService;
+
+    public CustomerCustomersController(CustomerCustomersService customersService) {
+        this.customersService = customersService;
+    }
 
     @PostMapping
     public ResponseEntity<ApiResponse<Void>> insertCustomerCustomers(@RequestBody CustomerCustomersDto customersDto) {
