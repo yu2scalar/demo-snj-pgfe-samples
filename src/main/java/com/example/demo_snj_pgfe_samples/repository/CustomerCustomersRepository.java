@@ -8,7 +8,7 @@ import org.springframework.jdbc.core.RowMapper;
 
 /**
  * customer.customers with JdbcTemplate. Runs in the caller's transaction
- * (TransactionRunner). Same operations and error codes as the ScalarDB version:
+ * (the service's @Transactional). Same operations and error codes as the ScalarDB version:
  * get of a missing row 9700, update / delete of a missing row 9100.
  */
 public class CustomerCustomersRepository {

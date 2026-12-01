@@ -4,25 +4,24 @@ import com.example.demo_snj_pgfe_samples.repository.CustomerCustomersRepository;
 import com.example.demo_snj_pgfe_samples.repository.InventoryItemsRepository;
 import com.example.demo_snj_pgfe_samples.repository.OrderingOrdersRepository;
 import com.example.demo_snj_pgfe_samples.repository.OrderingStatementsRepository;
-import com.example.demo_snj_pgfe_samples.service.TransactionRunner;
 import com.zaxxer.hikari.HikariDataSource;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.retry.RetryTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.resilience.annotation.EnableResilientMethods;
 
 /**
- * Four DataSources, and for each a JdbcTemplate, a transaction manager and a TransactionRunner.
+ * Four DataSources, and for each a transaction manager and the repositories (JdbcTemplate).
  *
  * <pre>
- *   customer   jdbc:scalardb-native:postgresql://.../db_customer    ScalarDB Native JDBC   customerTx
- *   inventory  jdbc:scalardb-native:postgresql://.../db_inventory   ScalarDB Native JDBC   inventoryTx
- *   ordering   jdbc:scalardb-native:postgresql://.../db_ordering    ScalarDB Native JDBC   orderingTx
- *   pgfe       jdbc:postgresql://<ScalarDB Cluster>:5439/...         PostgreSQL Frontend    pgfeTx
+ *   customer   jdbc:scalardb-native:postgresql://.../db_customer    ScalarDB Native JDBC   customerTxManager
+ *   inventory  jdbc:scalardb-native:postgresql://.../db_inventory   ScalarDB Native JDBC   inventoryTxManager
+ *   ordering   jdbc:scalardb-native:postgresql://.../db_ordering    ScalarDB Native JDBC   orderingTxManager
+ *   pgfe       jdbc:postgresql://<ScalarDB Cluster>:5439/...         PostgreSQL Frontend    pgfeTxManager
  * </pre>
  *
  * A transaction in one database runs through ScalarDB Native JDBC on that database's DataSource: a
@@ -30,11 +29,17 @@ import org.springframework.jdbc.support.JdbcTransactionManager;
  * the driver. A transaction across the databases runs through the PostgreSQL Frontend of ScalarDB
  * Cluster: one ScalarDB transaction (Consensus Commit) over the three databases, in PostgreSQL's SQL.
  *
- * The repositories are the same classes for both; each is created once per DataSource it is used on.
- * JdbcTransactionManager (not DataSourceTransactionManager) translates a failed COMMIT into Spring's
- * DataAccessException, so that TransactionRunner can tell a refused commit from an unknown outcome.
+ * A service picks a transaction manager with @Transactional(transactionManager = "...") and the
+ * repositories of the same DataSource with @Qualifier. The repositories are the same classes for
+ * both; each is created once per DataSource it is used on. JdbcTransactionManager (not
+ * DataSourceTransactionManager) translates a failed COMMIT into Spring's DataAccessException, e.g. a
+ * conflict (40001) into a TransientDataAccessException, which @Retryable runs again.
+ *
+ * {@code @EnableResilientMethods} turns on @Retryable. The retry wraps the transaction: each attempt
+ * is a new transaction.
  */
 @Configuration
+@EnableResilientMethods
 public class DataSourceConfig {
 
     // ---- DataSources (app.datasource.<name>.* in application.properties: jdbc-url, username, password, ...)
@@ -63,30 +68,26 @@ public class DataSourceConfig {
         return DataSourceBuilder.create().type(HikariDataSource.class).build();
     }
 
-    // ---- TransactionRunners: which transaction a service runs in
+    // ---- Transaction managers: which one a service's @Transactional names is the choice this sample is about
 
-    @Bean
-    public TransactionRunner customerTx(@Qualifier("customerDataSource") HikariDataSource ds,
-            @Qualifier("jdbcRetryTemplate") RetryTemplate retry) {
-        return new TransactionRunner("customerTx (SNJ, db_customer)", new JdbcTransactionManager(ds), retry);
+    @Bean // SNJ, db_customer
+    public JdbcTransactionManager customerTxManager(@Qualifier("customerDataSource") HikariDataSource ds) {
+        return new JdbcTransactionManager(ds);
     }
 
-    @Bean
-    public TransactionRunner inventoryTx(@Qualifier("inventoryDataSource") HikariDataSource ds,
-            @Qualifier("jdbcRetryTemplate") RetryTemplate retry) {
-        return new TransactionRunner("inventoryTx (SNJ, db_inventory)", new JdbcTransactionManager(ds), retry);
+    @Bean // SNJ, db_inventory
+    public JdbcTransactionManager inventoryTxManager(@Qualifier("inventoryDataSource") HikariDataSource ds) {
+        return new JdbcTransactionManager(ds);
     }
 
-    @Bean
-    public TransactionRunner orderingTx(@Qualifier("orderingDataSource") HikariDataSource ds,
-            @Qualifier("jdbcRetryTemplate") RetryTemplate retry) {
-        return new TransactionRunner("orderingTx (SNJ, db_ordering)", new JdbcTransactionManager(ds), retry);
+    @Bean // SNJ, db_ordering
+    public JdbcTransactionManager orderingTxManager(@Qualifier("orderingDataSource") HikariDataSource ds) {
+        return new JdbcTransactionManager(ds);
     }
 
-    @Bean
-    public TransactionRunner pgfeTx(@Qualifier("pgfeDataSource") HikariDataSource ds,
-            @Qualifier("jdbcRetryTemplate") RetryTemplate retry) {
-        return new TransactionRunner("pgfeTx (PGFE, across the databases)", new JdbcTransactionManager(ds), retry);
+    @Bean // PGFE, across the databases
+    public JdbcTransactionManager pgfeTxManager(@Qualifier("pgfeDataSource") HikariDataSource ds) {
+        return new JdbcTransactionManager(ds);
     }
 
     // ---- Repositories through ScalarDB Native JDBC: each on the DataSource of its own database
