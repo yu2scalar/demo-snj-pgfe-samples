@@ -8,76 +8,73 @@ import com.example.demo_snj_pgfe_samples.model.CustomerCustomers;
 import com.example.demo_snj_pgfe_samples.repository.CustomerCustomersRepository;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
- * CRUD of one table, one transaction per call with retry.
+ * CRUD of one table. Each method is one transaction (@Transactional), run again on a conflict
+ * (@Retryable, retry.* in application.properties).
  *
  * Every call stays in one database (db_customer), so it runs as a local transaction of that database
- * through ScalarDB Native JDBC (customerTx), not as a ScalarDB transaction.
+ * through ScalarDB Native JDBC (customerTxManager), not as a ScalarDB transaction.
  */
 @Service
+@Transactional(transactionManager = "customerTxManager")
+@Retryable(includes = TransientDataAccessException.class, maxRetriesString = "${retry.max-retries}",
+        delayString = "${retry.delay-ms}", multiplierString = "${retry.multiplier}",
+        maxDelayString = "${retry.max-delay-ms}")
 public class CustomerCustomersService {
-    private final TransactionRunner transactionRunner;
     private final CustomerCustomersRepository customersRepository;
 
-    public CustomerCustomersService(@Qualifier("customerTx") TransactionRunner transactionRunner,
-            @Qualifier("customersSnj") CustomerCustomersRepository customersRepository) {
-        this.transactionRunner = transactionRunner;
+    public CustomerCustomersService(@Qualifier("customersSnj") CustomerCustomersRepository customersRepository) {
         this.customersRepository = customersRepository;
     }
 
     // Create Record
     public ResponseStatusDto insertCustomerCustomers(CustomerCustomersDto customersDto) throws CustomException {
         CustomerCustomers customers = CustomerCustomersMapper.mapToCustomerCustomers(customersDto);
-        return transactionRunner.run(() -> {
-            customersRepository.insertCustomerCustomers(customers);
-            return ok();
-        });
+        customersRepository.insertCustomerCustomers(customers);
+        return ok();
     }
 
     // Upsert Record
     public ResponseStatusDto upsertCustomerCustomers(CustomerCustomersDto customersDto) throws CustomException {
         CustomerCustomers customers = CustomerCustomersMapper.mapToCustomerCustomers(customersDto);
-        return transactionRunner.run(() -> {
-            customersRepository.upsertCustomerCustomers(customers);
-            return ok();
-        });
+        customersRepository.upsertCustomerCustomers(customers);
+        return ok();
     }
 
     // Retrieve Record
     public CustomerCustomersDto getCustomerCustomers(CustomerCustomersDto customersDto) throws CustomException {
         CustomerCustomers customers = CustomerCustomersMapper.mapToCustomerCustomers(customersDto);
-        return transactionRunner.run(() -> CustomerCustomersMapper.mapToCustomerCustomersDto(customersRepository.getCustomerCustomers(customers)));
+        return CustomerCustomersMapper.mapToCustomerCustomersDto(customersRepository.getCustomerCustomers(customers));
     }
 
     // Update Record
     public ResponseStatusDto updateCustomerCustomers(CustomerCustomersDto customersDto) throws CustomException {
         CustomerCustomers customers = CustomerCustomersMapper.mapToCustomerCustomers(customersDto);
-        return transactionRunner.run(() -> {
-            customersRepository.updateCustomerCustomers(customers);
-            return ok();
-        });
+        customersRepository.updateCustomerCustomers(customers);
+        return ok();
     }
 
     // Delete Record
     public ResponseStatusDto deleteCustomerCustomers(CustomerCustomersDto customersDto) throws CustomException {
         CustomerCustomers customers = CustomerCustomersMapper.mapToCustomerCustomers(customersDto);
-        return transactionRunner.run(() -> {
-            customersRepository.deleteCustomerCustomers(customers);
-            return ok();
-        });
+        customersRepository.deleteCustomerCustomers(customers);
+        return ok();
     }
 
     // Retrieve All Records
     public List<CustomerCustomersDto> getCustomerCustomersListAll() throws CustomException {
-        return transactionRunner.run(() -> CustomerCustomersMapper.mapToCustomerCustomersDtoList(customersRepository.getCustomerCustomersListAll()));
+        return CustomerCustomersMapper.mapToCustomerCustomersDtoList(customersRepository.getCustomerCustomersListAll());
     }
 
     // Retrieve Records by Partition Key
     public List<CustomerCustomersDto> getCustomerCustomersListByPk(CustomerCustomersDto customersDto) throws CustomException {
         CustomerCustomers customers = CustomerCustomersMapper.mapToCustomerCustomers(customersDto);
-        return transactionRunner.run(() -> CustomerCustomersMapper.mapToCustomerCustomersDtoList(customersRepository.getCustomerCustomersListByPk(customers)));
+        return CustomerCustomersMapper.mapToCustomerCustomersDtoList(customersRepository.getCustomerCustomersListByPk(customers));
     }
 
     private static ResponseStatusDto ok() {

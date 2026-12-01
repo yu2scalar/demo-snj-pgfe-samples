@@ -18,10 +18,10 @@ The data is split over three PostgreSQL databases, one per namespace:
 
 | Operation | Databases | Runs through | Transaction |
 |---|---|---|---|
-| CRUD of each table (`/customer-customers`, `/inventory-items`, `/ordering-orders`, `/ordering-statements`) | one | SNJ, that database's DataSource | `customerTx`, `inventoryTx`, `orderingTx` |
-| Add stock, for a delivery (`POST /inventory-items/{id}/add-stock?qty=`) | `db_inventory` | SNJ | `inventoryTx` |
-| Place an order (`POST /orders`): reduce stock, charge the customer, write the order and its lines | all three | PGFE | `pgfeTx` |
-| Cancel an order (`POST /orders/{id}/cancel`), read orders (`GET /orders/{id}`, `GET /customers/{id}/orders`) | all three | PGFE | `pgfeTx` |
+| CRUD of each table (`/customer-customers`, `/inventory-items`, `/ordering-orders`, `/ordering-statements`) | one | SNJ, that database's DataSource | `customerTxManager`, `inventoryTxManager`, `orderingTxManager` |
+| Add stock, for a delivery (`POST /inventory-items/{id}/add-stock?qty=`) | `db_inventory` | SNJ | `inventoryTxManager` |
+| Place an order (`POST /orders`): reduce stock, charge the customer, write the order and its lines | all three | PGFE | `pgfeTxManager` |
+| Cancel an order (`POST /orders/{id}/cancel`), read orders (`GET /orders/{id}`, `GET /customers/{id}/orders`) | all three | PGFE | `pgfeTxManager` |
 
 Both kinds of transaction write the same rows. For example, adding stock (SNJ) and placing an order
 (PGFE) can update the same item at the same time, and neither update is lost
@@ -36,10 +36,10 @@ flowchart LR
     i["db_inventory"]
     o["db_ordering"]
   end
-  app -- "SNJ: customerTx" --> c
-  app -- "SNJ: inventoryTx" --> i
-  app -- "SNJ: orderingTx" --> o
-  app -- "PGFE: pgfeTx" --> cluster
+  app -- "SNJ: customerTxManager" --> c
+  app -- "SNJ: inventoryTxManager" --> i
+  app -- "SNJ: orderingTxManager" --> o
+  app -- "PGFE: pgfeTxManager" --> cluster
   cluster --> c
   cluster --> i
   cluster --> o
@@ -49,20 +49,27 @@ flowchart LR
 
 - `config/DataSourceConfig.java` makes four DataSources: three for SNJ
   (`jdbc:scalardb-native:postgresql://…`, one per database) and one for PGFE
-  (`jdbc:postgresql://<cluster>:5439/…`). Each DataSource gets a `TransactionRunner`:
-  `customerTx`, `inventoryTx`, `orderingTx` and `pgfeTx`. Each DataSource also gets its own instances
-  of the repositories (`customersSnj` … and `customersPgfe` …).
-- A service picks its runner and repositories with `@Qualifier`:
-  - `InventoryItemsService` uses `inventoryTx` and `itemsSnj`.
-  - `OrderService` uses `pgfeTx` and the `*Pgfe` repositories.
+  (`jdbc:postgresql://<cluster>:5439/…`). Each DataSource gets a `JdbcTransactionManager`:
+  `customerTxManager`, `inventoryTxManager`, `orderingTxManager` and `pgfeTxManager`. Each DataSource
+  also gets its own instances of the repositories (`customersSnj` … and `customersPgfe` …).
+- A service picks its transaction manager with `@Transactional(transactionManager = "…")` and its
+  repositories with `@Qualifier`:
+  - `InventoryItemsService` uses `inventoryTxManager` and `itemsSnj`.
+  - `OrderService` uses `pgfeTxManager` and the `*Pgfe` repositories.
 - The repositories and their SQL are the same for both. Through SNJ, the SQL goes to PostgreSQL
   unchanged. Through PGFE, ScalarDB runs it.
-- `TransactionRunner` retries a transaction that failed with a conflict (SQLSTATE 40001), a deadlock
-  or a lock timeout (`retry.*` in `application.properties`).
-  - PGFE often reports ScalarDB's conflicts at `COMMIT`. A refused commit is rolled back, so it is
-    retried too.
-  - Any other failure of the commit is reported as 9200 (the outcome is unknown) and is not retried.
-    This includes SQLSTATE 40003.
+- The services are also `@Retryable` (Spring Framework 7, `retry.*` in `application.properties`): a
+  method that fails with one of Spring's transient failures, such as a conflict (SQLSTATE 40001), a
+  deadlock or a lock timeout, runs again as a new transaction.
+  - PGFE often reports ScalarDB's conflicts at `COMMIT`. `JdbcTransactionManager` turns a refused
+    commit into the same kind of exception, so it is retried too.
+  - **PGFE reports a commit whose outcome is unknown as SQLSTATE 40003.** Its class, 40 (transaction
+    rollback), is the same as a conflict's, so Spring treats it as transient and the method is retried,
+    although the first attempt may have committed (for example, an order placed twice). This has been
+    reported for PGFE. The sample does not work around it.
+- `controller/ApiExceptionHandler.java` (`@RestControllerAdvice`) turns the exceptions into the error
+  codes below. A failure that may have committed (SQLSTATE 40003, or a lost connection) is 9200: check
+  the outcome before sending the request again.
 - Everything runs in READ COMMITTED: the sample's connections and ScalarDB's transactions in the
   Cluster. SNJ requires the same isolation level on both sides.
 
@@ -334,7 +341,7 @@ Errors use the same codes as the other samples:
 | Code | Meaning | HTTP status |
 |---|---|---|
 | 9100 | condition not met | 400 |
-| 9200 | commit outcome unknown | 500 |
+| 9200 | the transaction may have been committed (commit outcome unknown, or a lost connection) | 500 |
 | 9300 | database or transaction failure, after the retries | 500 |
 | 9400 | bad request | 400 |
 | 9700 | not found | 404 |
@@ -422,8 +429,8 @@ through ScalarDB Native JDBC on Oracle and through the PostgreSQL Frontend.
   that are retried. SNJ takes the database's row lock and waits. PGFE (Consensus Commit) checks for
   conflicts when it commits, and the one that loses is retried. When an SNJ statement meets a row
   that a ScalarDB transaction is writing, it fails with "a row the statement locks is being written by
-  a ScalarDB transaction; roll the transaction back and retry it", and `TransactionRunner` retries it.
-  With many requests on one row, some fail after `retry.max-attempts` (3).
+  a ScalarDB transaction; roll the transaction back and retry it" (SQLSTATE 40001), and it is retried.
+  With many requests on one row, some fail after `retry.max-retries` (2 retries).
 - Tables that ScalarDB does not manage can also sit in these databases. SNJ passes statements on them
   through unchanged, inside the same local transaction. The sample does not use any.
 - Adding a table to ScalarDB later while applications run:

@@ -8,7 +8,7 @@ import org.springframework.jdbc.core.RowMapper;
 
 /**
  * ordering.statements with JdbcTemplate (primary key order_id, line_no). Runs in the
- * caller's transaction (TransactionRunner). Same operations and error codes as the
+ * caller's transaction (the service's @Transactional). Same operations and error codes as the
  * ScalarDB version: get of a missing row 9700, update / delete of a missing row 9100.
  */
 public class OrderingStatementsRepository {
