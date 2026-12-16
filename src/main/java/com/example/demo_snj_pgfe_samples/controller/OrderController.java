@@ -7,15 +7,17 @@ import com.example.demo_snj_pgfe_samples.dto.PlaceOrderResponseDto;
 import com.example.demo_snj_pgfe_samples.dto.ResponseStatusDto;
 import com.example.demo_snj_pgfe_samples.service.OrderService;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 // Business logic across the databases (OrderService: the PostgreSQL Frontend)
 @RestController
 public class OrderController {
-    @Autowired
-    private OrderService orderService;
+    private final OrderService orderService;
+
+    public OrderController(OrderService orderService) {
+        this.orderService = orderService;
+    }
 
     @PostMapping("/orders")
     public ResponseEntity<ApiResponse<PlaceOrderResponseDto>> placeOrder(@RequestBody PlaceOrderRequestDto request) {

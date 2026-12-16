@@ -6,7 +6,6 @@ import com.example.demo_snj_pgfe_samples.dto.ApiResponse;
 import com.example.demo_snj_pgfe_samples.dto.ResponseStatusDto;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.beans.factory.annotation.Autowired;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
@@ -14,8 +13,11 @@ import java.util.List;
 @RequestMapping(value = "/ordering-statements")
 @RestController
 public class OrderingStatementsController {
-    @Autowired
-    private OrderingStatementsService statementsService;
+    private final OrderingStatementsService statementsService;
+
+    public OrderingStatementsController(OrderingStatementsService statementsService) {
+        this.statementsService = statementsService;
+    }
 
     @PostMapping
     public ResponseEntity<ApiResponse<Void>> insertOrderingStatements(@RequestBody OrderingStatementsDto statementsDto) {
