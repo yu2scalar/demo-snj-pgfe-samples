@@ -214,8 +214,11 @@ scalar.db.multi_storage.storages.ordering.jdbc.isolation_level=REPEATABLE_READ
 - `scalar.db.consensus_commit.isolation_level` is the isolation level of ScalarDB's transactions. SNJ
   requires it to match the level of the driver's connections (READ COMMITTED in this sample). It
   applies to the whole Cluster, so it applies to other applications on the same Cluster too.
-- `jdbc.isolation_level` is the isolation level of ScalarDB's own connections to each database. Its
-  value depends on the isolation level above, and on the database. For other isolation levels, see
+- `jdbc.isolation_level` is the isolation level of ScalarDB's own connections to each database. It does
+  not have to match the two levels above. The sample's tables are inline (ScalarDB's metadata columns
+  are in the tables themselves), so it is not required here: the value is the one in SNJ's
+  documentation for READ COMMITTED on PostgreSQL. For Oracle, other isolation levels, and decoupled
+  tables, see
   [Isolation levels](https://github.com/scalar-labs/scalardb-native-jdbc/blob/main/docs/transactions.md#isolation-levels)
   in SNJ's documentation.
 - It is set for each storage, so that it does not change the Cluster's other storages.
