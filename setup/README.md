@@ -116,7 +116,7 @@ These are the same storages and namespace mapping that you add to the Cluster in
 not have to match `scalar.db.consensus_commit.isolation_level`. The sample's tables are inline
 (ScalarDB's metadata columns are in the tables themselves), and inline tables do not require a
 particular value. `REPEATABLE_READ` is the value in SNJ's documentation for READ COMMITTED on
-PostgreSQL. See README step 3, C.
+PostgreSQL. See README step 3, A.
 
 ### 3. Set up for ScalarDB Native JDBC
 

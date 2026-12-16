@@ -164,10 +164,10 @@ properties:
 - **storages:** the three databases, as storages of ScalarDB's multi-storage.
 - **namespaces:** each namespace mapped to its storage.
 
-The Cluster also needs two more settings for this sample (C and D below), and the example makes the
-Cluster's connection pools small (E). All the lines are in
+For this sample, each storage also needs cross-partition scans, and the example makes its connection
+pools small (A below). The Cluster's isolation level has to match the sample's (C). All the lines are in
 [`cluster/multi-storage.properties.example`](cluster/multi-storage.properties.example), in the order
-of A to E below. Copy them into the Cluster's settings, and replace every `<...>` with your values: the
+of A to C below. Copy them into the Cluster's settings, and replace every `<...>` with your values: the
 database hosts as the Cluster node reaches them, and the user.
 
 ### Where to put the lines
@@ -180,12 +180,12 @@ scalardbCluster:
     # ... the lines that are already there (the license, scalar.db.postgres.enabled=true, ...)
     # A. Storages
     scalar.db.storage=multi-storage
+    scalar.db.multi_storage.storages=customer,inventory,ordering
+    # ... for each storage: its connection, scans, connection pools
     # B. Namespaces
     scalar.db.multi_storage.namespace_mapping=...
     # C. Isolation level
     scalar.db.consensus_commit.isolation_level=...
-    # D. Cross-partition scans
-    # E. Connection pools
   # the Secret with the databases' passwords
   secretName: scalardb-credentials-secret
 ```
@@ -209,21 +209,50 @@ of it.
 
 ### A. Storages
 
+List the three storages, then set each of them. These are the lines for `customer`:
+
 ```properties
 scalar.db.storage=multi-storage
 scalar.db.multi_storage.storages=customer,inventory,ordering
 
+# the connection
 scalar.db.multi_storage.storages.customer.storage=jdbc
 scalar.db.multi_storage.storages.customer.contact_points=jdbc:postgresql://<customer-db-host>:5432/db_customer
 scalar.db.multi_storage.storages.customer.username=<user>
 scalar.db.multi_storage.storages.customer.password=${env:DB_PASSWORD_CUSTOMER}
-# ... the same four lines for inventory and ordering
+# cross-partition scans
+scalar.db.multi_storage.storages.customer.cross_partition_scan.enabled=true
+scalar.db.multi_storage.storages.customer.cross_partition_scan.filtering.enabled=true
+scalar.db.multi_storage.storages.customer.cross_partition_scan.ordering.enabled=true
+# connection pools
+scalar.db.multi_storage.storages.customer.jdbc.connection_pool.min_idle=4
+scalar.db.multi_storage.storages.customer.jdbc.connection_pool.max_total=12
+scalar.db.multi_storage.storages.customer.jdbc.table_metadata.connection_pool.min_idle=1
+scalar.db.multi_storage.storages.customer.jdbc.table_metadata.connection_pool.max_total=3
+scalar.db.multi_storage.storages.customer.jdbc.admin.connection_pool.min_idle=1
+scalar.db.multi_storage.storages.customer.jdbc.admin.connection_pool.max_total=3
+# the isolation level of ScalarDB's own connections
+scalar.db.multi_storage.storages.customer.jdbc.isolation_level=REPEATABLE_READ
+
+# ... the same lines for inventory and ordering
 ```
 
-`${env:DB_PASSWORD_CUSTOMER}` reads an environment variable of the Cluster node. With Helm, put the
-three passwords in a Kubernetes Secret, with the keys `DB_PASSWORD_CUSTOMER`, `DB_PASSWORD_INVENTORY`
-and `DB_PASSWORD_ORDERING`. Then name the Secret in `scalardbCluster.secretName`. The chart passes
-each key of the Secret to the node as an environment variable.
+- **Connection:** `${env:DB_PASSWORD_CUSTOMER}` reads an environment variable of the Cluster node. With
+  Helm, put the three passwords in a Kubernetes Secret, with the keys `DB_PASSWORD_CUSTOMER`,
+  `DB_PASSWORD_INVENTORY` and `DB_PASSWORD_ORDERING`. Then name the Secret in
+  `scalardbCluster.secretName`. The chart passes each key of the Secret to the node as an environment
+  variable.
+- **Cross-partition scans:** the sample reads orders by customer and order lines by order through the
+  PostgreSQL Frontend. These reads do not give the whole primary key. Without these lines, they fail
+  with `DB-CORE-10008: Cross-partition scan filtering is not enabled`.
+- **Connection pools:** they keep the Cluster within PostgreSQL's default connection limit: at most 18
+  connections for each storage, 54 for the three. See "What you need".
+- **`jdbc.isolation_level`:** the isolation level of ScalarDB's own connections to the database. It does
+  not have to match the levels of C. The sample's tables are inline (ScalarDB's metadata columns are in
+  the tables themselves), so it is not required here: the value is the one in SNJ's documentation for
+  READ COMMITTED on PostgreSQL. For Oracle, other isolation levels, and decoupled tables, see
+  [Isolation levels](https://github.com/scalar-labs/scalardb-native-jdbc/blob/main/docs/transactions.md#isolation-levels)
+  in SNJ's documentation.
 
 ### B. Namespaces
 
@@ -238,56 +267,14 @@ Step 2 made it there with the same mapping.
 
 ### C. Isolation level
 
-The settings when `scalar.db.consensus_commit.isolation_level` is `READ_COMMITTED` (this sample) are
-as follows:
-
 ```properties
 scalar.db.transaction_manager=consensus-commit
 scalar.db.consensus_commit.isolation_level=READ_COMMITTED
-scalar.db.multi_storage.storages.customer.jdbc.isolation_level=REPEATABLE_READ
-scalar.db.multi_storage.storages.inventory.jdbc.isolation_level=REPEATABLE_READ
-scalar.db.multi_storage.storages.ordering.jdbc.isolation_level=REPEATABLE_READ
 ```
 
-- `scalar.db.consensus_commit.isolation_level` is the isolation level of ScalarDB's transactions. SNJ
-  requires it to match the level of the driver's connections (READ COMMITTED in this sample). It
-  applies to the whole Cluster, so it applies to other applications on the same Cluster too.
-- `jdbc.isolation_level` is the isolation level of ScalarDB's own connections to each database. It does
-  not have to match the two levels above. The sample's tables are inline (ScalarDB's metadata columns
-  are in the tables themselves), so it is not required here: the value is the one in SNJ's
-  documentation for READ COMMITTED on PostgreSQL. For Oracle, other isolation levels, and decoupled
-  tables, see
-  [Isolation levels](https://github.com/scalar-labs/scalardb-native-jdbc/blob/main/docs/transactions.md#isolation-levels)
-  in SNJ's documentation.
-- It is set for each storage, so that it does not change the Cluster's other storages.
-
-### D. Cross-partition scans
-
-```properties
-scalar.db.multi_storage.storages.customer.cross_partition_scan.enabled=true
-scalar.db.multi_storage.storages.customer.cross_partition_scan.filtering.enabled=true
-scalar.db.multi_storage.storages.customer.cross_partition_scan.ordering.enabled=true
-# ... the same three lines for inventory and ordering
-```
-
-The sample reads orders by customer and order lines by order through the PostgreSQL Frontend. These
-reads do not give the whole primary key. Without these lines, they fail with
-`DB-CORE-10008: Cross-partition scan filtering is not enabled`.
-
-### E. Connection pools
-
-```properties
-scalar.db.multi_storage.storages.customer.jdbc.connection_pool.min_idle=4
-scalar.db.multi_storage.storages.customer.jdbc.connection_pool.max_total=12
-scalar.db.multi_storage.storages.customer.jdbc.table_metadata.connection_pool.min_idle=1
-scalar.db.multi_storage.storages.customer.jdbc.table_metadata.connection_pool.max_total=3
-scalar.db.multi_storage.storages.customer.jdbc.admin.connection_pool.min_idle=1
-scalar.db.multi_storage.storages.customer.jdbc.admin.connection_pool.max_total=3
-# ... the same six lines for inventory and ordering
-```
-
-They keep the Cluster within PostgreSQL's default connection limit: at most 18 connections for each
-database, 54 for the three. See "What you need".
+This is the isolation level of ScalarDB's transactions. SNJ requires it to match the level of the
+driver's connections (READ COMMITTED in this sample). It applies to the whole Cluster, so it applies to
+other applications on the same Cluster too.
 
 ### Restart
 
