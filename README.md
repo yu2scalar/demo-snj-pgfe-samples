@@ -290,8 +290,12 @@ A running Cluster does not pick up new storages, so the restart is needed.
   kubectl rollout status deployment/scalardb-cluster-node
   ```
 
-  When only the Secret changes, the pods stay as they are: run
-  `kubectl rollout restart deployment/scalardb-cluster-node`.
+  When nothing changes in the custom values, the pods stay as they are. Restart them with
+  `kubectl rollout restart deployment/scalardb-cluster-node`:
+
+  - after you change only the Secret: the node reads it when it starts;
+  - after you make the tables again (`setup/drop-db.sh`, then `setup/setup-db.sh`): the Cluster keeps the
+    old tables' metadata in its cache.
 - **Without Helm:** restart the node.
 
 ### Check
