@@ -162,7 +162,7 @@ The Cluster has to know the three databases. This takes two additions to the Clu
 properties:
 
 - **storages:** the three databases, as storages of ScalarDB's multi-storage.
-- **namespaces:** each namespace mapped to its database.
+- **namespaces:** each namespace mapped to its storage.
 
 The Cluster also needs two more settings for this sample (C and D below), and the example makes the
 Cluster's connection pools small (E). All the lines are in
@@ -232,8 +232,9 @@ scalar.db.multi_storage.namespace_mapping=customer:customer,inventory:inventory,
 scalar.db.multi_storage.default_storage=ordering
 ```
 
-`coordinator:ordering` puts ScalarDB's coordinator table in `db_ordering`. Step 2 made it there with the
-same mapping.
+Each pair is `<namespace>:<storage>`, with the storage names of A. `coordinator:ordering` maps the
+`coordinator` namespace to the storage `ordering`, so ScalarDB's coordinator table is in `db_ordering`.
+Step 2 made it there with the same mapping.
 
 ### C. Isolation level
 
