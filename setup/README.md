@@ -112,9 +112,11 @@ These are the same storages and namespace mapping that you add to the Cluster in
 - The coordinator table goes where `namespace_mapping` sends `coordinator`: `db_ordering`. SNJ does not
   use the coordinator table. Only ScalarDB's transactions (the Cluster) do.
 
-`jdbc.isolation_level` is the isolation level of ScalarDB's own connections to the database. SNJ needs
-`REPEATABLE_READ` there to import a table on PostgreSQL. See README step 3 for how this value depends
-on the isolation level.
+`jdbc.isolation_level` is the isolation level of ScalarDB's own connections to the database. It does
+not have to match `scalar.db.consensus_commit.isolation_level`. The sample's tables are inline
+(ScalarDB's metadata columns are in the tables themselves), and inline tables do not require a
+particular value. `REPEATABLE_READ` is the value in SNJ's documentation for READ COMMITTED on
+PostgreSQL. See README step 3, A.
 
 ### 3. Set up for ScalarDB Native JDBC
 
