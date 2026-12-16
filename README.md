@@ -164,11 +164,48 @@ properties:
 - **storages:** the three databases, as storages of ScalarDB's multi-storage.
 - **namespaces:** each namespace mapped to its database.
 
-The Cluster also needs three more settings for this sample (C to E below), and the example makes the
-Cluster's connection pools small (see "What you need"). All the lines are in
-[`cluster/multi-storage.properties.example`](cluster/multi-storage.properties.example). Copy them into
-the Cluster's settings (E below), and replace every `<...>` with your values: the database hosts as the
-Cluster node reaches them, and the user.
+The Cluster also needs two more settings for this sample (C and D below), and the example makes the
+Cluster's connection pools small (E). All the lines are in
+[`cluster/multi-storage.properties.example`](cluster/multi-storage.properties.example), in the order
+of A to E below. Copy them into the Cluster's settings, and replace every `<...>` with your values: the
+database hosts as the Cluster node reaches them, and the user.
+
+### Where to put the lines
+
+With Helm, in `scalardbCluster.scalardbClusterNodeProperties` in the custom values:
+
+```yaml
+scalardbCluster:
+  scalardbClusterNodeProperties: |
+    # ... the lines that are already there (the license, scalar.db.postgres.enabled=true, ...)
+    # A. Storages
+    scalar.db.storage=multi-storage
+    # B. Namespaces
+    scalar.db.multi_storage.namespace_mapping=...
+    # C. Isolation level
+    scalar.db.consensus_commit.isolation_level=...
+    # D. Cross-partition scans
+    # E. Connection pools
+  # the Secret with the databases' passwords
+  secretName: scalardb-credentials-secret
+```
+
+Without Helm, put the same lines in the node's `scalardb-cluster-node.properties`.
+
+If the Cluster already has lines such as `scalar.db.storage` or `scalar.db.transaction_manager`, replace
+them instead of writing them twice. How to add the storages depends on the Cluster's current settings:
+
+- **If the Cluster already uses multi-storage:**
+  - add `customer,inventory,ordering` to its `scalar.db.multi_storage.storages`;
+  - add the three mappings (not `coordinator`) to its `namespace_mapping`;
+  - keep its own `default_storage` and its coordinator.
+- **If the Cluster uses one storage (`scalar.db.storage=jdbc`):**
+  - switch it to multi-storage;
+  - keep the existing database as one more storage;
+  - map its namespaces and the coordinator to it, and make it the `default_storage`.
+
+The Cluster also needs the PostgreSQL Frontend on (`scalar.db.postgres.enabled=true`), as for any use
+of it.
 
 ### A. Storages
 
@@ -236,27 +273,38 @@ The sample reads orders by customer and order lines by order through the Postgre
 reads do not give the whole primary key. Without these lines, they fail with
 `DB-CORE-10008: Cross-partition scan filtering is not enabled`.
 
-### E. Where to put the lines, and restart
+### E. Connection pools
 
-- **With Helm:** put the lines in `scalardbCluster.scalardbClusterNodeProperties` in the custom
-  values, and run `helm upgrade` with the changed values.
-- **Without Helm:** put them in the node's `scalardb-cluster-node.properties`, and restart the node.
+```properties
+scalar.db.multi_storage.storages.customer.jdbc.connection_pool.min_idle=4
+scalar.db.multi_storage.storages.customer.jdbc.connection_pool.max_total=12
+scalar.db.multi_storage.storages.customer.jdbc.table_metadata.connection_pool.min_idle=1
+scalar.db.multi_storage.storages.customer.jdbc.table_metadata.connection_pool.max_total=3
+scalar.db.multi_storage.storages.customer.jdbc.admin.connection_pool.min_idle=1
+scalar.db.multi_storage.storages.customer.jdbc.admin.connection_pool.max_total=3
+# ... the same six lines for inventory and ordering
+```
+
+They keep the Cluster within PostgreSQL's default connection limit: at most 18 connections for each
+database, 54 for the three. See "What you need".
+
+### Restart
 
 A running Cluster does not pick up new storages, so the restart is needed.
 
-How to add the lines depends on the Cluster's current settings:
+- **With Helm:** run `helm upgrade` with the changed custom values. The chart replaces the pods when the
+  node's properties change. The release, file and Deployment names and the chart version are examples
+  (`helm list` shows yours):
 
-- **If the Cluster already uses multi-storage:**
-  - add `customer,inventory,ordering` to its `scalar.db.multi_storage.storages`;
-  - add the three mappings (not `coordinator`) to its `namespace_mapping`;
-  - keep its own `default_storage` and its coordinator.
-- **If the Cluster uses one storage (`scalar.db.storage=jdbc`):**
-  - switch it to multi-storage;
-  - keep the existing database as one more storage;
-  - map its namespaces and the coordinator to it, and make it the `default_storage`.
+  ```sh
+  helm upgrade scalardb-cluster scalar-labs/scalardb-cluster \
+    -f scalardb-cluster-custom-values.yaml --version 1.13.2
+  kubectl rollout status deployment/scalardb-cluster-node
+  ```
 
-The Cluster also needs the PostgreSQL Frontend on (`scalar.db.postgres.enabled=true`), as for any use
-of it.
+  When only the Secret changes, the pods stay as they are: run
+  `kubectl rollout restart deployment/scalardb-cluster-node`.
+- **Without Helm:** restart the node.
 
 ### Check
 
