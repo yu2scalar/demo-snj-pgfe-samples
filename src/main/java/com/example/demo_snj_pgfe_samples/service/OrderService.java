@@ -46,8 +46,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(transactionManager = "pgfeTxManager")
 @Retryable(includes = TransientDataAccessException.class, maxRetriesString = "${retry.max-retries}",
-        delayString = "${retry.delay-ms}", multiplierString = "${retry.multiplier}",
-        maxDelayString = "${retry.max-delay-ms}")
+        delayString = "${retry.delay-ms}", jitterString = "${retry.jitter-ms}",
+        multiplierString = "${retry.multiplier}", maxDelayString = "${retry.max-delay-ms}")
 public class OrderService {
 
     private final CustomerCustomersRepository customersRepository;

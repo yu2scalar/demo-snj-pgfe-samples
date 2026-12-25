@@ -63,10 +63,10 @@ flowchart LR
   deadlock or a statement timeout, runs again as a new transaction.
   - PGFE often reports ScalarDB's conflicts at `COMMIT`. `JdbcTransactionManager` turns a refused
     commit into the same kind of exception, so it is retried too.
-  - **PGFE reports a commit whose outcome is unknown as SQLSTATE 40003.** Its class, 40 (transaction
-    rollback), is the same as a conflict's, so Spring treats it as transient and the method is retried,
-    although the first attempt may have committed (for example, an order placed twice). This has been
-    reported for PGFE. The sample does not work around it.
+  - **A commit whose outcome is unknown must not be retried**: the first attempt may have committed (an
+    order would be placed twice). The API returns 9200 for it (see below). Note: up to ScalarDB Cluster
+    3.20.2, PGFE reports it as SQLSTATE 40003, which Spring treats as transient like a conflict, so the
+    method is retried. This has been reported for PGFE; the sample does not work around it.
 - `controller/ApiExceptionHandler.java` (`@RestControllerAdvice`) turns the exceptions into the error
   codes below. A failure that may have committed (SQLSTATE 40003, or a lost connection) is 9200: check
   the outcome before sending the request again.
