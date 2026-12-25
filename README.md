@@ -60,7 +60,7 @@ flowchart LR
   unchanged. Through PGFE, ScalarDB runs it.
 - The services are also `@Retryable` (Spring Framework 7, `retry.*` in `application.properties`): a
   method that fails with one of Spring's transient failures, such as a conflict (SQLSTATE 40001), a
-  deadlock or a lock timeout, runs again as a new transaction.
+  deadlock or a statement timeout, runs again as a new transaction.
   - PGFE often reports ScalarDB's conflicts at `COMMIT`. `JdbcTransactionManager` turns a refused
     commit into the same kind of exception, so it is retried too.
   - **PGFE reports a commit whose outcome is unknown as SQLSTATE 40003.** Its class, 40 (transaction
